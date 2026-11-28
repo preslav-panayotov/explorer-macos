@@ -2,6 +2,13 @@
 
 All notable changes are documented here. The project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `--arch arm64|x86_64` option for `build_app.sh` and `make_dmg.sh` to build architecture-specific app bundles and `.dmg` images (`Explorer-<version>-<arch>.dmg`)
+- CI matrix job to build and upload both `arm64` and `x86_64` (Intel) `.dmg` artifacts on pushes, pull requests, and manual runs
+- `Release DMGs` workflow to automatically build and attach `arm64` and `x86_64` `.dmg` images (with SHA-256 checksums) when a release is published
+
 ## [1.2.1] — 2026-10-07
 
 ### Fixed

@@ -1,0 +1,94 @@
+name: Release DMGs
+
+# Automatically builds arm64 and x86_64 (Intel) DMGs and attaches them to a GitHub Release.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to build and attach DMGs to (e.g. v1.2.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build DMG (${{ matrix.arch }})
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    steps:
+      - name: Resolve release tag
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$RELEASE_TAG"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+      - name: Build app bundle (${{ matrix.arch }})
+        run: ./build_app.sh --arch ${{ matrix.arch }}
+      - name: Verify architecture and signature
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          test "$(lipo -archs build/Explorer.app/Contents/MacOS/Explorer)" = "$ARCH"
+          codesign --verify --deep --strict build/Explorer.app
+      - name: Package DMG (${{ matrix.arch }})
+        run: ./make_dmg.sh --arch ${{ matrix.arch }}
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dmg-${{ matrix.arch }}
+          path: |
+            dist/Explorer-*-${{ matrix.arch }}.dmg
+            dist/Explorer-*-${{ matrix.arch }}.dmg.sha256
+
+  upload:
+    name: Attach DMGs to Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Resolve release tag
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$RELEASE_TAG"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Download built DMGs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-dmg-*
+          merge-multiple: true
+          path: dist
+      - name: Upload DMGs to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          gh release upload "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            dist/*.dmg dist/*.dmg.sha256 \
+            --clobber

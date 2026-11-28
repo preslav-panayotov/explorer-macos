@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
@@ -18,3 +19,30 @@ jobs:
         run: swift test
       - name: Build app bundle
         run: ./build_app.sh
+
+  build-dmg:
+    name: Build DMG (${{ matrix.arch }})
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build app bundle (${{ matrix.arch }})
+        run: ./build_app.sh --arch ${{ matrix.arch }}
+      - name: Verify architecture and signature
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          test "$(lipo -archs build/Explorer.app/Contents/MacOS/Explorer)" = "$ARCH"
+          codesign --verify --deep --strict build/Explorer.app
+      - name: Package DMG (${{ matrix.arch }})
+        run: ./make_dmg.sh --arch ${{ matrix.arch }}
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Explorer-${{ matrix.arch }}-dmg
+          path: |
+            dist/Explorer-*-${{ matrix.arch }}.dmg
+            dist/Explorer-*-${{ matrix.arch }}.dmg.sha256
