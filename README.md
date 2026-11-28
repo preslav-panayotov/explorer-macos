@@ -103,11 +103,13 @@ Install it from the app: **Explorer menu → Install ‘explorermac’ Command�
 Requires macOS 15+ and Xcode (Swift 6 toolchain).
 
 ```bash
-./build_app.sh            # builds build/Explorer.app (ad-hoc signed)
-./make_dmg.sh             # builds dist/Explorer-<version>.dmg
+./build_app.sh                 # builds build/Explorer.app (ad-hoc signed, host arch)
+./build_app.sh --arch x86_64   # cross-compile for Intel (or --arch arm64)
+./make_dmg.sh                  # builds dist/Explorer-<version>.dmg
+./make_dmg.sh --arch x86_64    # builds dist/Explorer-<version>-x86_64.dmg (or --arch arm64)
 open build/Explorer.app
 
-swift test                # run the test suite
+swift test                     # run the test suite
 ```
 
 On first launch macOS will ask for access to folders like Documents and Downloads. For full-disk browsing, grant Explorer **Full Disk Access** in System Settings → Privacy & Security.

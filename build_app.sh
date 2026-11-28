@@ -1,12 +1,46 @@
 #!/bin/bash
 # Builds a release Explorer.app into ./build
+# Usage: ./build_app.sh [--arch arm64|x86_64]
 set -euo pipefail
 cd "$(dirname "$0")"
+
+ARCH=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --arch)
+      [ $# -ge 2 ] || { echo "Missing value for --arch" >&2; exit 1; }
+      ARCH="$2"
+      shift 2
+      ;;
+    --arch=*)
+      ARCH="${1#--arch=}"
+      shift
+      ;;
+    -h|--help)
+      echo "Usage: $0 [--arch arm64|x86_64]"
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      exit 1
+      ;;
+  esac
+done
+
+BUILD_ARGS=(-c release)
+if [ -n "$ARCH" ]; then
+  case "$ARCH" in
+    arm64|x86_64) BUILD_ARGS+=(--arch "$ARCH") ;;
+    *) echo "Unsupported arch: $ARCH (expected arm64 or x86_64)" >&2; exit 1 ;;
+  esac
+fi
+
 VERSION=$(tr -d '[:space:]' < VERSION)
-swift build -c release
+swift build "${BUILD_ARGS[@]}"
+BIN_DIR=$(swift build "${BUILD_ARGS[@]}" --show-bin-path)
 APP=build/Explorer.app
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp .build/release/Explorer "$APP/Contents/MacOS/Explorer"
+cp "$BIN_DIR/Explorer" "$APP/Contents/MacOS/Explorer"
 cp Resources/explorermac "$APP/Contents/Resources/explorermac"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cat > "$APP/Contents/Info.plist" <<PL
@@ -37,4 +71,4 @@ cat > "$APP/Contents/Info.plist" <<PL
 </dict></plist>
 PL
 codesign --force --sign - "$APP"
-echo "Built $APP"
+echo "Built $APP ($(lipo -archs "$APP/Contents/MacOS/Explorer"))"
